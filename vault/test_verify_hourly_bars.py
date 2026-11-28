@@ -1,5 +1,6 @@
 import csv
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 
@@ -78,9 +79,23 @@ def test_coverage_threshold_only_applies_when_scoring():
 def test_digest_preserves_38_digit_exact_mint_values():
     row = export_row(0)
     amount = "87654321098765432109876543210987654321"
-    row[6] = amount
+    row[6:] = [amount, amount, "1000.00000000"]
     canonical = canonical_bytes([parse_row(row)]).decode()
-    assert f",{amount},150000000,150.00000000\n" in canonical
+    assert f",{amount},{amount},1000.00000000\n" in canonical
+
+
+def test_accepts_vwap_rounded_at_export_precision():
+    row = export_row(0)
+    row[6:] = ["3000000000", "100000000", "33.33333334"]
+    assert parse_row(row)[8] == Decimal("33.33333334")
+
+
+@pytest.mark.parametrize("price", ["10.00000000", "33.33333335"])
+def test_rejects_vwap_inconsistent_with_mint_volumes(price):
+    row = export_row(0)
+    row[6:] = ["3000000000", "100000000", price]
+    with pytest.raises(ValueError, match="VWAP does not match mint volumes"):
+        parse_row(row)
 
 
 def test_rejects_duplicate_hour_instead_of_replacing_it(tmp_path):

@@ -69,9 +69,16 @@ def parse_row(raw):
     )
     has_swaps = sold + bought > 0
     market_values = (lamports, micro_usdc, price)
-    if has_swaps and any(value is None or value <= 0 for value in market_values):
-        raise ValueError("a nonempty hour must have positive volume and VWAP")
-    if not has_swaps and any(value is not None for value in market_values):
+    if has_swaps:
+        if any(value is None or value <= 0 for value in market_values):
+            raise ValueError("a nonempty hour must have positive volume and VWAP")
+        with localcontext() as context:
+            context.prec = 64
+            expectedPrice = micro_usdc * 1_000 / lamports
+            # allow one tick for floating-point rounding in the eight-decimal export
+            if abs(price - expectedPrice) > Decimal("0.00000001"):
+                raise ValueError("VWAP does not match mint volumes")
+    elif any(value is not None for value in market_values):
         raise ValueError("an empty hour must have null volume and VWAP")
     return start, end, available, sold, bought, conflicts, *market_values
 
