@@ -124,6 +124,31 @@ def testPauseKeepsMarkingAndSkipsSettlement(monkeypatch, capsys, tmp_path):
     assert all(event["fill"] is None for event in events)
 
 
+def testPanelPauseDuringOrderQuoteBlocksSettlement(tmp_path, cfg, frames):
+    dbPath = tmp_path / "paper.sqlite"
+    paused = False
+
+    def quoteFor(frame, fromMint, toMint, amount):
+        nonlocal paused
+        quote = cli.fixtureQuote(frame, fromMint, toMint, amount)
+        if fromMint == USDC:
+            paused = True
+        return quote
+
+    with closing(cli.Ledger(dbPath, cfg.paperIdentity(), cfg.allocationUsdc)) as ledger:
+        for frame in frames[:4]:
+            atMs = frame["atMs"]
+            result = cli.tick(
+                ledger, cfg, cfg.fingerprint(), "paper", atMs,
+                lambda *args: quoteFor(frame, *args), lambda: atMs,
+                tmp_path / "PAUSE", lambda: paused,
+            )
+    assert result["intent"]["side"] == "buy"
+    assert result["usableMark"] and result["reason"] == "paused"
+    assert result["fill"] is None
+    assert result["state"]["cashUsdc"] == cfg.allocationUsdc
+
+
 def testUtcResetUsesLastValuationAndRetainsOvernightLoss(cfg, frames):
     frame = frames[-1]
     mark = cli.fixtureQuote(frame, SOL, USDC, PROBE_LAMPORTS)

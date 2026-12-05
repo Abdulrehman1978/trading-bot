@@ -8,7 +8,8 @@ from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 
-from .ledger import Ledger
+from .dashboard import serveDashboard
+from .ledger import Ledger, paperWriter
 from .market import MAX_INT, PROBE_LAMPORTS, SOL, USDC, Jupiter, QuoteError, nowMs, parseOrder
 from .trading import (
     POLICY_VERSION,
@@ -35,7 +36,7 @@ def maybeQuote(fetchQuote, inputMint, outputMint, amount):
         return None, str(error)
 
 
-def tick(ledger, cfg, configId, mode, tickMs, fetchQuote, clock, pausePath):
+def tick(ledger, cfg, configId, mode, tickMs, fetchQuote, clock, pausePath, pausedByControl=None):
     head, state, history = ledger.snapshot(tickMs, cfg)
     if head is not None and tickMs <= head:
         if mode == "paper" and tickMs < head:
@@ -45,7 +46,7 @@ def tick(ledger, cfg, configId, mode, tickMs, fetchQuote, clock, pausePath):
     order = orderError = intent = None
     if not quoteRejection(mark, clock(), cfg):
         intent = momentum(tickMs, mark, history, state, cfg)
-        if intent and not pausePath.exists():
+        if intent and not (pausePath.exists() or (pausedByControl and pausedByControl())):
             order, orderError = maybeQuote(fetchQuote, intent.inputMint, intent.outputMint, intent.amount)
 
     atMs = clock()
@@ -53,7 +54,7 @@ def tick(ledger, cfg, configId, mode, tickMs, fetchQuote, clock, pausePath):
         raise ValueError("clock precedes the current tick")
     reason = quoteRejection(mark, atMs, cfg)
     usableMark = reason is None
-    paused = pausePath.exists()
+    paused = pausePath.exists() or bool(pausedByControl and pausedByControl())
     status = "rejected" if reason else "hold"
     if usableMark:
         state = refreshState(state, mark, atMs, cfg)
@@ -110,7 +111,34 @@ def printEvent(event):
     print(json.dumps(event, sort_keys=True), flush=True)
 
 
+def runPaper(db, cfg, remaining=None, stop=None, pause=None):
+    configId = cfg.fingerprint()
+    pausePath = db.parent / "PAUSE"
+
+    def pausedByControl():
+        return (stop is not None and stop.is_set()) or (pause is not None and pause.is_set())
+
+    with paperWriter(db), closing(Ledger(db, cfg.paperIdentity(), cfg.allocationUsdc)) as ledger:
+        jupiter = Jupiter()
+        while stop is None or not stop.is_set():
+            event = tick(ledger, cfg, configId, "paper", nowMs(), jupiter.quote, nowMs,
+                         pausePath, pausedByControl)
+            if stop is None:
+                printEvent(event)
+            if remaining is not None:
+                remaining -= 1
+                if remaining == 0:
+                    break
+            if stop is None:
+                time.sleep(cfg.intervalSeconds)
+            else:
+                stop.wait(cfg.intervalSeconds)
+
+
 def run(args):
+    if args.command == "dashboard":
+        serveDashboard(args.db, args.port, args.config, ROOT / "config.example.json", runPaper)
+        return
     if args.command == "quote":
         a, b = (SOL, USDC) if args.side == "sell" else (USDC, SOL)
         amount = args.amount or (PROBE_LAMPORTS if args.side == "sell" else 10_000_000)
@@ -118,30 +146,21 @@ def run(args):
         printEvent(asdict(quote))
         return
     cfg = Config.load(args.config)
-    configId = digest(json.dumps(asdict(cfg), sort_keys=True).encode())
-    fixture = args.fixture.read_bytes() if args.command == "replay" else None
-    frames = fixtureTicks(fixture) if fixture is not None else None
-    identity = ":".join((args.command, configId, STRATEGY_VERSION, POLICY_VERSION,
-                         digest(fixture) if fixture is not None else "jupiter-v2"))
     db = args.db or Path("local", f"{args.command}.sqlite")
+    if args.command == "paper":
+        runPaper(db, cfg, remaining=args.ticks)
+        return
+    configId = cfg.fingerprint()
+    fixture = args.fixture.read_bytes()
+    frames = fixtureTicks(fixture)
+    identity = ":".join(("replay", configId, STRATEGY_VERSION, POLICY_VERSION, digest(fixture)))
     pausePath = db.parent / "PAUSE"
     with closing(Ledger(db, identity, cfg.allocationUsdc)) as ledger:
-        if frames is not None:
-            for frame in frames:
-                atMs = frame["atMs"]
-                event = tick(ledger, cfg, configId, args.command, atMs,
-                             lambda *request: fixtureQuote(frame, *request), lambda: atMs, pausePath)
-                printEvent(event)
-        else:
-            jupiter = Jupiter()
-            remaining = args.ticks
-            while remaining is None or remaining > 0:
-                printEvent(tick(ledger, cfg, configId, args.command, nowMs(),
-                                jupiter.quote, nowMs, pausePath))
-                if remaining is not None:
-                    remaining -= 1
-                if remaining != 0:
-                    time.sleep(cfg.intervalSeconds)
+        for frame in frames:
+            atMs = frame["atMs"]
+            event = tick(ledger, cfg, configId, "replay", atMs,
+                         lambda *request: fixtureQuote(frame, *request), lambda: atMs, pausePath)
+            printEvent(event)
 
 
 def positiveInt(value):
@@ -154,6 +173,10 @@ def positiveInt(value):
 def main():
     parser = argparse.ArgumentParser(description="Local Jupiter quote, replay and paper trading")
     commands = parser.add_subparsers(dest="command", required=True)
+    dashboard = commands.add_parser("dashboard", help="view a local paper or replay ledger")
+    dashboard.add_argument("--db", type=Path, default=Path("local/paper.sqlite"))
+    dashboard.add_argument("--config", type=Path, default=ROOT / "config.local.json")
+    dashboard.add_argument("--port", type=positiveInt, default=8765)
     quote = commands.add_parser("quote", help="request a walletless Jupiter order")
     quote.add_argument("--side", choices=("buy", "sell"), default="sell")
     quote.add_argument("--amount", type=positiveInt, help="input units (default 0.1 SOL or 10 USDC)")
@@ -166,6 +189,8 @@ def main():
         else:
             command.add_argument("--ticks", type=positiveInt, help="limit the number of polling cycles")
     args = parser.parse_args()
+    if args.command == "dashboard" and args.port > 65535:
+        parser.error("dashboard port must be between 1 and 65535")
     try:
         run(args)
     except (OSError, ValueError, sqlite3.Error) as error:

@@ -2,6 +2,8 @@
 
 A local Solana SOL/USDC bot for replaying and paper trading a simple momentum rule. The team’s research goal is positive return after costs under repeatable evaluation. Keep the bot in paper mode while evidence is insufficient. This starter uses walletless quotes, simulated balances, and SQLite.
 
+To run it from your browser, follow the Python setup below and launch the [local dashboard](#local-dashboard) on your own PC.
+
 ## First local check in PowerShell
 
 Install Python 3.12 and Git, then run from the clone root. The starter was tested on Windows with Python 3.12.14. The commands use the Windows Python launcher. If your installation exposes Python 3.12 as `python` or `python3.12`, use that command in the first two lines after verifying its version.
@@ -35,6 +37,25 @@ Remove-Item -LiteralPath local/PAUSE
 ```
 
 Leave the pause file in place while paused. It applies to all ledgers in that directory. Paused ticks still fetch marks and reconcile simulated equity. They skip settlement and avoid requesting the trade quote when already paused. Ctrl+C stops polling. Paper settlement and the intent record commit in one SQLite write, with zero pending amounts. Check the last JSON decision and balances before resuming. A different config, fixture, strategy or mode cannot reuse the same database.
+
+## Local dashboard
+
+Run the dashboard from PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -m jupiter_bot dashboard
+```
+
+Open [the local dashboard](http://127.0.0.1:8765/) on the same PC. GitHub shares the source code. Each teammate runs their own dashboard, settings and ledger.
+
+- **Configure.** Open **Settings**, edit the simulated starting balance, risk limits, polling interval or momentum thresholds, and click **Save**. Settings are saved in `config.local.json` and take effect on the next run.
+- **Connect and run.** Click **Start** to make the bot send HTTPS requests to Jupiter's `GET https://api.jup.ag/swap/v2/order` endpoint for estimated SOL/USDC swap prices. The request omits the wallet address (`taker`). The bot evaluates the quotes and simulates any fills in local SQLite. The starter needs internet access and works without a wallet, deposits or an API key. The optional key is read from the process environment as described above.
+- **Pause or stop.** **Pause** keeps recording usable marks while blocking simulated fills. **Stop** ends the run after any in-flight quote returns. Closing the browser tab leaves the run active. Stop it in the panel or press Ctrl+C in the dashboard window to shut down both the bot and viewer.
+- **Training.** The current bot runs a fixed momentum rule with configurable thresholds. There is no model to train. Future model experiments run offline on a teammate's CPU after the team has a reproducible dataset and baseline results. See the [research plan](vault/Research.md).
+
+The dashboard uses `local/paper.sqlite` and the example settings until a local config is saved. Use `--db` or `--config` to select an existing file. Changed settings select a separate ledger with a config fingerprint in its filename. The dashboard can read a ledger from a terminal run, but only one writer can start for that ledger. A terminal bot keeps the settings it loaded at startup.
+
+The overview reads the latest 240 decisions and refreshes every five seconds while visible. For a populated offline example, run the replay above and use `dashboard --db local/replay.sqlite`. Replay is synthetic and view-only. The dashboard binds to loopback.
 
 ## Strategy and accounting
 

@@ -1,8 +1,37 @@
 import json
+import os
 import sqlite3
+from contextlib import contextmanager
 
 from .market import MAX_INT
 from .trading import State
+
+
+@contextmanager
+def paperWriter(dbPath):
+    path = dbPath.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_name(path.name + "-writer").open("a+b") as lockFile:
+        lockFile.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(lockFile.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lockFile, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError("This paper ledger already has a writer or its lock is unavailable.") from None
+        yield
+
+
+def ledgerIdentity(db):
+    identities = db.execute("SELECT identity FROM run LIMIT 2").fetchall()
+    if len(identities) != 1 or not isinstance(identities[0][0], str):
+        raise ValueError("Invalid ledger identity.")
+    return identities[0][0]
 
 
 class Ledger:

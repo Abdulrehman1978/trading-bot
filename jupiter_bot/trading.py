@@ -1,5 +1,6 @@
 import json
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
 
 from .market import MAX_INT, PROBE_LAMPORTS, SOL, USDC
 
@@ -33,7 +34,10 @@ class Config:
 
     @classmethod
     def load(cls, path):
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        return cls.fromMapping(json.loads(path.read_text(encoding="utf-8-sig")))
+
+    @classmethod
+    def fromMapping(cls, data):
         try:
             cfg = cls(**data)
         except TypeError:
@@ -60,6 +64,12 @@ class Config:
                 and cfg.maxImpactBps <= BPS):
             raise ValueError("invalid or inconsistent paper limits")
         return cfg
+
+    def fingerprint(self):
+        return sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+    def paperIdentity(self):
+        return f"paper:{self.fingerprint()}:{STRATEGY_VERSION}:{POLICY_VERSION}:jupiter-v2"
 
 
 @dataclass(frozen=True)

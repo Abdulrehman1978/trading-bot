@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Jupiter Paper</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="/" aria-label="Jupiter Paper home">
+        <span class="orbit" aria-hidden="true"></span>
+        <span>Jupiter <span class="brand-mode">Paper</span></span>
+      </a>
+      <nav class="segmented screen-nav" aria-label="Dashboard views">
+        <button type="button" data-screen="overview" aria-pressed="true" aria-controls="overview">Overview</button>
+        <button type="button" data-screen="settings" aria-pressed="false" aria-controls="settings">Settings</button>
+      </nav>
+      <span class="local-status"><span aria-hidden="true"></span> Local ledger</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <header class="page-head">
+      <div>
+        <h1 id="page-title">Paper dashboard</h1>
+        <p class="session-label">SOL / USDC <span aria-hidden="true">·</span> <span id="session">Loading ledger</span></p>
+      </div>
+      <div class="refresh-group">
+        <span id="updated" class="muted"></span>
+        <button id="refresh" class="refresh" type="button">Refresh</button>
+      </div>
+    </header>
+    <section class="panel run-panel" aria-label="Paper run controls">
+      <div>
+        <div class="run-heading"><h2>Paper run</h2><span id="run-state" class="run-state">Connecting</span></div>
+        <p id="run-detail" class="muted" role="status"></p>
+      </div>
+      <div class="run-buttons">
+        <button id="start-paper" class="control-button primary" type="button" disabled>Start</button>
+        <button id="pause-paper" class="control-button" type="button" disabled>Pause</button>
+        <button id="stop-paper" class="control-button" type="button" disabled>Stop</button>
+      </div>
+    </section>
+
+    <div id="overview">
+    <p id="notice" class="notice" role="status" hidden></p>
+    <div class="main-grid">
+      <section class="panel chart-panel" aria-labelledby="chart-title">
+        <div class="section-head chart-head">
+          <div>
+            <h2 id="chart-title">Account equity</h2>
+            <div class="headline-value"><span id="chart-value">&ndash;</span><span class="unit">USDC</span></div>
+            <p class="muted metric-context" id="chart-change">Loading decisions</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Chart metric">
+            <button type="button" data-metric="equityUsdc" aria-pressed="true">Equity</button>
+            <button type="button" data-metric="markUsdc" aria-pressed="false">SOL price</button>
+          </div>
+        </div>
+        <figure class="chart">
+          <canvas id="history" role="img" aria-label="Recorded account equity in USDC"></canvas>
+          <figcaption class="chart-legend">
+            <span class="mark-key" id="buy-key"><i aria-hidden="true"></i> Buy fill</span>
+            <span class="mark-key hollow" id="sell-key"><i aria-hidden="true"></i> Sell fill</span>
+            <span id="chart-window">Decision time, UTC</span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <aside class="panel snapshot" aria-labelledby="snapshot-title">
+        <h2 id="snapshot-title">Ledger snapshot</h2>
+        <dl class="balances">
+          <div><dt>Cash balance</dt><dd><span id="cash">&ndash;</span> <span class="unit">USDC</span></dd></div>
+          <div><dt>SOL inventory</dt><dd><span id="inventory">&ndash;</span> <span class="unit">SOL</span></dd></div>
+          <div><dt>UTC day turnover</dt><dd><span id="turnover">&ndash;</span> <span class="unit">USDC</span></dd></div>
+          <div><dt>UTC day loss</dt><dd><span id="loss">&ndash;</span> <span class="unit">USDC</span></dd></div>
+        </dl>
+        <div class="market-mark">
+          <h3>Last usable SOL mark</h3>
+          <p class="market-value"><span id="market-price">&ndash;</span> <span class="unit">USDC</span></p>
+          <p class="muted" id="market-time">Waiting for a recorded quote</p>
+        </div>
+      </aside>
+    </div>
+
+    <section class="panel decision-panel" aria-labelledby="decision-title">
+      <div class="section-head decision-head">
+        <div>
+          <h2 id="decision-title">Decision log</h2>
+          <p id="decision-count" class="muted">Loading decisions</p>
+        </div>
+        <div class="segmented" role="group" aria-label="Filter decisions">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="simulated_fill" aria-pressed="false">Fills</button>
+          <button type="button" data-filter="rejected" aria-pressed="false">Rejects</button>
+        </div>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Paper decision table">
+        <table>
+          <thead><tr>
+            <th scope="col">Time (UTC)</th>
+            <th scope="col">Decision</th>
+            <th scope="col">Details</th>
+            <th scope="col" class="number">Equity (USDC)</th>
+          </tr></thead>
+          <tbody id="decision-rows"></tbody>
+        </table>
+      </div>
+      <button id="more" class="more" type="button" hidden>Show more decisions</button>
+    </section>
+    </div>
+    <section id="settings" aria-label="Paper settings" hidden>
+      <form id="settings-form">
+        <div class="settings-head">
+          <div>
+            <p class="muted">Settings apply on the next start. A changed config gets its own ledger.</p>
+          </div>
+          <button id="save-settings" class="control-button primary" type="submit" disabled>Save settings</button>
+        </div>
+        <p class="notice" id="settings-message" role="status" hidden></p>
+        <fieldset id="settings-fields" class="settings-grid" aria-label="Paper settings" disabled></fieldset>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
