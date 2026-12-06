@@ -51,11 +51,17 @@ Open [the local dashboard](http://127.0.0.1:8765/) on the same PC. GitHub shares
 - **Configure.** Open **Settings**, edit the simulated starting balance, risk limits, polling interval or momentum thresholds, and click **Save**. Settings are saved in `config.local.json` and take effect on the next run.
 - **Connect and run.** Click **Start** to make the bot send HTTPS requests to Jupiter's `GET https://api.jup.ag/swap/v2/order` endpoint for estimated SOL/USDC swap prices. The request omits the wallet address (`taker`). The bot evaluates the quotes and simulates any fills in local SQLite. The starter needs internet access and works without a wallet, deposits or an API key. The optional key is read from the process environment as described above.
 - **Pause or stop.** **Pause** keeps recording usable marks while blocking simulated fills. **Stop** ends the run after any in-flight quote returns. Closing the browser tab leaves the run active. Stop it in the panel or press Ctrl+C in the dashboard window to shut down both the bot and viewer.
-- **Training.** The current bot runs a fixed momentum rule with configurable thresholds. There is no model to train. Future model experiments run offline on a teammate's CPU after the team has a reproducible dataset and baseline results. See the [research plan](vault/Research.md).
+- **Training.** Open **Training** and select **Run synthetic demo** to try the workflow immediately. For a real candidate, choose a reviewed hourly SOL/USDC development CSV and click **Train model**. Training runs offline on this PC and saves the real candidate and its report in the ignored `models/` directory. The paper runner uses the fixed momentum rule throughout.
 
 The dashboard uses `local/paper.sqlite` and the example settings until a local config is saved. Use `--db` or `--config` to select an existing file. Changed settings select a separate ledger with a config fingerprint in its filename. The dashboard can read a ledger from a terminal run, but only one writer can start for that ledger. A terminal bot keeps the settings it loaded at startup.
 
 The overview reads the latest 240 decisions and refreshes every five seconds while visible. For a populated offline example, run the replay above and use `dashboard --db local/replay.sqlite`. Replay is synthetic and view-only. The dashboard binds to loopback.
+
+### Training data and results
+
+If upgrading a clone, rerun `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` and restart the dashboard. Training uses the [hourly CSV schema and manifest](vault/SOL%20USDC%20Dataset%20Manifest.md). Supply a reviewed development export covering `[2026-06-01, 2026-08-27)` in UTC, up to 2 MiB. Keep the final holdout out of the selected file. The dataset's source and mint pair must match the reviewed manifest. The app checks CSV structure, available-at times, volume and VWAP consistency, and coverage. It records the input SHA-256.
+
+The trainer uses three chronological development folds and purges labels that reach each boundary. It reports classification accuracy against the majority label from each training fold. It saves the preprocessing and model coefficients from a final development-only fit. The synthetic demo saves no model. Strategy comparison after costs, an untouched holdout, and forward paper approval remain separate research gates. [Baseline protocol](vault/SOL%20USDC%20Baseline%20Protocol.md) · [Research plan](vault/Research.md)
 
 ## Strategy and accounting
 

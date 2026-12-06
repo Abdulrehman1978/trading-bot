@@ -239,6 +239,29 @@ td:first-child { white-space: nowrap; color: var(--muted); font-variant-numeric:
 .setting-item input:disabled { opacity: .76; }
 .setting-item input:focus-visible { outline: 1px solid var(--action); }
 
+#training { display: grid; gap: var(--space); }
+.training-panel { display: grid; gap: 12px; }
+.training-panel p { line-height: 1.5; overflow-wrap: anywhere; }
+.training-file { max-width: 440px; }
+.training-file input::file-selector-button {
+  margin-right: 10px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+.training-folds { margin: 0; }
+.training-folds > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+}
+.training-folds dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 840px) {
   .shell { width: calc(100% - 40px); }
   .main-grid { grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr); }
@@ -290,4 +313,10 @@ td:first-child { white-space: nowrap; color: var(--muted); font-variant-numeric:
   td:nth-child(4) { grid-area: equity; align-self: center; }
   td.number::after { content: " USDC"; color: var(--muted); font-size: 12px; }
   td[colspan] { grid-area: 1 / 1 / 2 / -1; white-space: normal; }
+}
+
+@media (max-width: 380px) {
+  .masthead .screen-nav { gap: 8px; }
+  .training-folds > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .training-folds dd { text-align: left; }
 }

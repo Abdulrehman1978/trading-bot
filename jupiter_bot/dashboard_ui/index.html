@@ -18,6 +18,7 @@
       <nav class="segmented screen-nav" aria-label="Dashboard views">
         <button type="button" data-screen="overview" aria-pressed="true" aria-controls="overview">Overview</button>
         <button type="button" data-screen="settings" aria-pressed="false" aria-controls="settings">Settings</button>
+        <button type="button" data-screen="training" aria-pressed="false" aria-controls="training">Training</button>
       </nav>
       <span class="local-status"><span aria-hidden="true"></span> Local ledger</span>
     </div>
@@ -27,14 +28,14 @@
     <header class="page-head">
       <div>
         <h1 id="page-title">Paper dashboard</h1>
-        <p class="session-label">SOL / USDC <span aria-hidden="true">·</span> <span id="session">Loading ledger</span></p>
+        <p id="dashboard-session" class="session-label">SOL / USDC <span aria-hidden="true">·</span> <span id="session">Loading ledger</span></p>
       </div>
-      <div class="refresh-group">
+      <div id="dashboard-refresh" class="refresh-group">
         <span id="updated" class="muted"></span>
         <button id="refresh" class="refresh" type="button">Refresh</button>
       </div>
     </header>
-    <section class="panel run-panel" aria-label="Paper run controls">
+    <section id="paper-controls" class="panel run-panel" aria-label="Paper run controls">
       <div>
         <div class="run-heading"><h2>Paper run</h2><span id="run-state" class="run-state">Connecting</span></div>
         <p id="run-detail" class="muted" role="status"></p>
@@ -124,6 +125,28 @@
         <p class="notice" id="settings-message" role="status" hidden></p>
         <fieldset id="settings-fields" class="settings-grid" aria-label="Paper settings" disabled></fieldset>
       </form>
+    </section>
+    <section id="training" aria-label="Model training" hidden>
+      <form id="training-form" class="panel setting-group training-panel">
+        <h2>Train a candidate</h2>
+        <p class="muted">Fit one logistic regression model on this PC. Paper trading continues with the fixed rule.</p>
+        <label class="setting-item training-file">
+          SOL/USDC hourly development CSV
+          <input id="training-file" type="file" accept=".csv,text/csv" aria-describedby="training-window" required>
+        </label>
+        <p class="muted" id="training-window">Use the reviewed June 1 to August 27, 2026 UTC export, excluding August 27 and later. Max 2 MiB.</p>
+        <div class="run-buttons">
+          <button id="train-model" class="control-button primary" type="submit">Train model</button>
+          <button id="train-demo" class="control-button" type="button">Run synthetic demo</button>
+        </div>
+        <p class="muted" id="training-status" role="status">Choose an approved export or try the synthetic demo.</p>
+      </form>
+      <section id="training-result" class="panel setting-group training-panel" aria-labelledby="training-result-title" hidden>
+        <h2 id="training-result-title">Development results</h2>
+        <p class="muted" id="training-output"></p>
+        <dl id="training-folds" class="training-folds"></dl>
+        <p class="muted">Accuracy measures whether the model predicts the cost-clearing label. Profitability and the final holdout are still unevaluated.</p>
+      </section>
     </section>
   </main>
 </body>

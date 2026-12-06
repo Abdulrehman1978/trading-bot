@@ -7,6 +7,7 @@ from pathlib import Path
 from .ledger import ledgerIdentity
 from .market import MAX_INT, PROBE_LAMPORTS
 from .paper_controls import PaperControls
+from .training import MAX_CSV_BYTES, Training
 
 RECENT_EVENTS = 240
 ASSETS = Path(__file__).with_name("dashboard_ui")
@@ -82,6 +83,7 @@ def readDashboard(dbPath):
 
 def serveDashboard(dbPath, port, configPath, examplePath, runPaper):
     controls = PaperControls(dbPath, configPath, examplePath, runPaper)
+    training = Training(examplePath.parent / "models")
     hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
 
     class DashboardHandler(BaseHTTPRequestHandler):
@@ -123,6 +125,8 @@ def serveDashboard(dbPath, port, configPath, examplePath, runPaper):
                     self.sendJson(503, {"error": "Settings unavailable."})
                     return
                 self.sendJson(200, payload)
+            elif self.path == "/api/training":
+                self.sendJson(200, training.result)
             elif self.path in ROUTES:
                 filename, contentType = ROUTES[self.path]
                 self.respond(200, contentType, (ASSETS / filename).read_bytes())
@@ -133,6 +137,9 @@ def serveDashboard(dbPath, port, configPath, examplePath, runPaper):
             host = self.headers.get("Host")
             if host not in hosts or self.headers.get("Origin") != f"http://{host}":
                 self.sendJson(403, {"error": "Use the local dashboard to make changes."})
+                return
+            if self.path == "/api/training":
+                self.train()
                 return
             if self.path not in ("/api/settings", "/api/control"):
                 self.respond(404, "text/plain", b"Not found.")
@@ -154,6 +161,34 @@ def serveDashboard(dbPath, port, configPath, examplePath, runPaper):
                 return
             except (OSError, sqlite3.Error):
                 self.sendJson(503, {"error": "Could not access the local ledger or settings."})
+                return
+            self.sendJson(200, result)
+
+        def train(self):
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                contentType = self.headers.get_content_type()
+                limit = MAX_CSV_BYTES if contentType == "text/csv" else 128
+                if contentType not in ("text/csv", "application/json") or not 0 < size <= limit:
+                    raise ValueError("Choose a CSV no larger than 2 MiB or run the synthetic demo.")
+                self.connection.settimeout(10)
+                data = self.rfile.read(size)
+                if len(data) != size:
+                    raise ValueError("The training request was incomplete.")
+                if contentType == "application/json":
+                    request = json.loads(data)
+                    if not isinstance(request, dict) or set(request) != {"demo"} or request["demo"] is not True:
+                        raise ValueError("Choose a CSV or run the synthetic demo.")
+                    data = None
+                result = training.run(data)
+            except ValueError as error:
+                self.sendJson(400, {"error": str(error)})
+                return
+            except TimeoutError:
+                self.sendJson(408, {"error": "The dataset transfer timed out."})
+                return
+            except OSError:
+                self.sendJson(503, {"error": "Could not read the dataset or save the local training candidate."})
                 return
             self.sendJson(200, result)
 

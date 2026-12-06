@@ -248,10 +248,11 @@ async function refresh() {
 }
 
 async function api(path, data) {
+  const csv = data instanceof File;
   const options = data === undefined ? { cache: "no-store" } : {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
+    headers: { "Content-Type": csv ? "text/csv" : "application/json" },
+    body: csv ? data : JSON.stringify(data),
   };
   const response = await fetch(path, options);
   const body = await response.json();
@@ -389,6 +390,80 @@ get("settings-form").addEventListener("submit", async event => {
   }
 });
 
+let trainingPending = false;
+let trainingPoll;
+
+function renderTraining(result) {
+  const busy = trainingPending || result.state === "running";
+  get("train-model").disabled = busy;
+  get("train-demo").disabled = busy;
+  get("training-file").disabled = busy;
+  put("training-status", ({
+    idle: "Choose an approved export or try the synthetic demo.",
+    running: "Training on this PC…",
+    error: result.error,
+    complete: result.artifact ? "Candidate saved locally for review." : "Synthetic demo complete.",
+  })[result.state]);
+
+  const complete = result.state === "complete";
+  get("training-result").hidden = !complete;
+  if (!complete) return;
+  put("training-output", result.artifact ? "Saved to models/" + result.artifact :
+    "Synthetic hourly data. No model file was saved.");
+  const folds = result.report.folds.map(fold => {
+    const row = document.createElement("div");
+    const dates = document.createElement("dt");
+    const metrics = document.createElement("dd");
+    dates.textContent = fold.startUtc.slice(0, 10) + " to " + fold.endUtc.slice(0, 10) +
+      " UTC · " + fold.testRows + " labels";
+    metrics.textContent = (100 * fold.accuracy).toFixed(1) + "% accuracy · " +
+      (100 * fold.majorityAccuracy).toFixed(1) + "% majority baseline";
+    row.append(dates, metrics);
+    return row;
+  });
+  get("training-folds").replaceChildren(...folds);
+}
+
+async function loadTraining() {
+  clearTimeout(trainingPoll);
+  if (trainingPending || get("training").hidden) return;
+  try {
+    const result = await api("/api/training");
+    if (trainingPending) return;
+    renderTraining(result);
+    if (result.state === "running") trainingPoll = setTimeout(loadTraining, 1000);
+  } catch (error) {
+    put("training-status", error.message);
+  }
+}
+
+async function runTraining(data) {
+  if (trainingPending) return;
+  trainingPending = true;
+  renderTraining({ state: "running" });
+  let result;
+  try {
+    result = await api("/api/training", data);
+  } catch (error) {
+    result = { state: "error", error: error.message };
+  } finally {
+    trainingPending = false;
+    renderTraining(result);
+  }
+}
+
+get("training-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const file = get("training-file").files[0];
+  if (file && (file.size === 0 || file.size > 2 * 1024 * 1024)) {
+    put("training-status", "Choose a nonempty CSV no larger than 2 MiB.");
+    return;
+  }
+  if (file) runTraining(file);
+});
+get("train-demo").addEventListener("click", () => runTraining({ demo: true }));
+
+const pageTitles = { overview: "Paper dashboard", settings: "Paper settings", training: "Training" };
 for (const button of document.querySelectorAll("[data-screen]")) {
   button.addEventListener("click", () => {
     const screen = button.dataset.screen;
@@ -396,8 +471,12 @@ for (const button of document.querySelectorAll("[data-screen]")) {
       peer.setAttribute("aria-pressed", String(peer === button));
       get(peer.dataset.screen).hidden = peer !== button;
     }
-    put("page-title", screen === "settings" ? "Paper settings" : "Paper dashboard");
+    put("page-title", pageTitles[screen]);
+    for (const id of ["paper-controls", "dashboard-session", "dashboard-refresh"]) {
+      get(id).hidden = screen === "training";
+    }
     if (screen === "settings" && !settingsReady) loadSettings();
+    if (screen === "training") loadTraining();
   });
 }
 get("start-paper").addEventListener("click", () => act("start"));
@@ -424,4 +503,5 @@ get("refresh").addEventListener("click", refresh);
 new ResizeObserver(() => renderChart()).observe(get("history"));
 render();
 refresh();
+if (location.hash === "#training") document.querySelector('[data-screen="training"]').click();
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
