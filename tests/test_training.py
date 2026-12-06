@@ -4,7 +4,8 @@ from hashlib import sha256
 
 import pytest
 
-from jupiter_bot.training import DEV_FOLDS, DEV_START, Training, demoBars, splitFold, trainingSamples
+from jupiter_bot.training import DEV_FOLDS, DEV_START, Training, demoBars, readDevelopment, splitFold, trainingSamples
+from vault.binance_research import SOURCE, SPOT_COLUMNS, spotKline
 from vault.verify_hourly_bars import AVAILABILITY_DELAY, HOUR, canonical_bytes
 
 
@@ -76,3 +77,18 @@ def testRejectedDatasetLeavesNoArtifact(tmp_path):
         training.run(b"invalid dataset")
     assert training.result["state"] == "error"
     assert list(tmp_path.iterdir()) == []
+
+
+def testBinanceImportUsesSpotVolumesAndKeepsTheHoldoutOut():
+    utc = int(DEV_START.timestamp()) * 1_000_000
+    raw = [str(utc), "80", "82", "79", "81", "20.5", str(utc + 3_600_000_000 - 1),
+           "1640.00000010", "20", "12", "960", "0"]
+    row = spotKline(raw)
+    encoded = "\n".join((",".join(SPOT_COLUMNS), ",".join(row))) + "\n"
+    bars, source = readDevelopment(encoded.encode(), DEV_START, DEV_START + HOUR)
+
+    assert source == SOURCE
+    assert bars[DEV_START][2] == DEV_START + HOUR + AVAILABILITY_DELAY
+    assert bars[DEV_START][3:8] == (20, None, 0, 20_500_000_000, 1_640_000_000)
+    assert bars[DEV_START][8] == 80
+    assert spotKline(raw, start=DEV_START - HOUR, end=DEV_START) is None

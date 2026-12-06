@@ -408,7 +408,9 @@ function renderTraining(result) {
   const complete = result.state === "complete";
   get("training-result").hidden = !complete;
   if (!complete) return;
-  put("training-output", result.artifact ? "Saved to models/" + result.artifact :
+  const source = result.report.datasetSource === "binance-spot-research"
+    ? "Binance Vision spot data. Non-commercial offline research only. " : "";
+  put("training-output", result.artifact ? source + "Saved to models/" + result.artifact :
     "Synthetic hourly data. No model file was saved.");
   const folds = result.report.folds.map(fold => {
     const row = document.createElement("div");

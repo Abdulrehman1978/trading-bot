@@ -59,7 +59,13 @@ The overview reads the latest 240 decisions and refreshes every five seconds whi
 
 ### Training data and results
 
-If upgrading a clone, rerun `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` and restart the dashboard. Training uses the [hourly CSV schema and manifest](vault/SOL%20USDC%20Dataset%20Manifest.md). Supply a reviewed development export covering `[2026-06-01, 2026-08-27)` in UTC, up to 2 MiB. Keep the final holdout out of the selected file. The dataset's source and mint pair must match the reviewed manifest. The app checks CSV structure, available-at times, volume and VWAP consistency, and coverage. It records the input SHA-256.
+If upgrading a clone, rerun `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` and restart the dashboard. Supply a reviewed development export covering `[2026-06-01, 2026-08-27)` in UTC, up to 2 MiB. Keep the final holdout out of the selected file. For Jupiter data, use the [hourly CSV schema and mint pair in its manifest](vault/SOL%20USDC%20Dataset%20Manifest.md). The app checks CSV structure, available-at times, volume and VWAP consistency, and coverage. It records the input SHA-256.
+
+For **non-commercial offline research**, each teammate can reproduce a Binance Vision SOL/USDC spot snapshot without an account or API key. Run the command below once per clone. Then select `local/sol-usdc-binance-research/hourly.csv` in **Training**. The download checks each archive checksum and saves the development slice with a manifest. The dashboard identifies the venue in the candidate report. This source measures one exchange's spot market. Use it for offline research and keep it out of live trading and Jupiter execution evaluation. [Binance Vision archive format](https://github.com/binance/binance-public-data#data-collection) · [Binance Vision terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md)
+
+```powershell
+.\.venv\Scripts\python.exe -m vault.binance_research
+```
 
 The trainer uses three chronological development folds and purges labels that reach each boundary. It reports classification accuracy against the majority label from each training fold. It saves the preprocessing and model coefficients from a final development-only fit. The synthetic demo saves no model. Strategy comparison after costs, an untouched holdout, and forward paper approval remain separate research gates. [Baseline protocol](vault/SOL%20USDC%20Baseline%20Protocol.md) · [Research plan](vault/Research.md)
 

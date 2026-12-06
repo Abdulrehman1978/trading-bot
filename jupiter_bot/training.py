@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 from uuid import uuid4
 
+from vault.binance_research import LICENSE, SOURCE as BINANCE_SOURCE, SPOT_COLUMNS, TERMS, readSpotCsv
 from vault.run_baselines import PRICE_TICK_SCALE, SCENARIOS, WINDOWS, proxy_quote
 from vault.verify_hourly_bars import AVAILABILITY_DELAY, HOUR, audit, read_csv, utc_text, utc_timestamp
 
@@ -76,6 +78,20 @@ def demoBars():
     return rows, start, folds
 
 
+def readDevelopment(source, start, end):
+    try:
+        file = StringIO(source.decode("utf-8-sig"), newline="")
+        header = tuple(next(csv.reader(file, strict=True), []))
+    except UnicodeDecodeError:
+        raise ValueError("The hourly dataset must be a UTF-8 CSV.") from None
+    except csv.Error as error:
+        raise ValueError(f"Invalid CSV header: {error}") from None
+    file.seek(0)
+    if header == SPOT_COLUMNS:
+        return readSpotCsv(file, start, end), BINANCE_SOURCE
+    return read_csv(file, start, end), "jupiter-hourly-schema"
+
+
 def fitCandidate(source):
     try:
         from sklearn import __version__ as sklearnVersion
@@ -89,12 +105,10 @@ def fitCandidate(source):
     demo = source is None
     if demo:
         rows, start, folds = demoBars()
+        datasetSource = "synthetic"
     else:
         start, folds = DEV_START, DEV_FOLDS
-        try:
-            rows = read_csv(StringIO(source.decode("utf-8-sig"), newline=""), start, folds[-1][1])
-        except UnicodeDecodeError:
-            raise ValueError("The hourly dataset must be a UTF-8 CSV.") from None
+        rows, datasetSource = readDevelopment(source, start, folds[-1][1])
     coverage = audit(rows, start, folds[-1][1], for_scoring=True)
     if not coverage["passed"]:
         raise ValueError(
@@ -135,7 +149,9 @@ def fitCandidate(source):
     report = {
         "protocol": "sol-usdc-candidate-dev-v1",
         "synthetic": demo,
-        "pairMints": [SOL, USDC],
+        "datasetSource": datasetSource,
+        "pair": "SOL/USDC",
+        "pairMints": None if datasetSource == BINANCE_SOURCE else [SOL, USDC],
         "coverage": coverage,
         "folds": results,
         "finalFitRows": len(final),
@@ -147,6 +163,10 @@ def fitCandidate(source):
         },
         "sklearnVersion": sklearnVersion,
     }
+    if datasetSource == BINANCE_SOURCE:
+        report["datasetLicense"] = LICENSE
+        report["datasetTerms"] = TERMS
+        report["use"] = "Binance Vision spot data. Non-commercial offline research. No live trading use."
     parameters = {
         "mean": scaler.mean_.tolist(),
         "scale": scaler.scale_.tolist(),
