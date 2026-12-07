@@ -1,8 +1,13 @@
+import csv
+import json
+import subprocess
+import sys
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
-from vault.run_baselines import PRICE_TICK_SCALE, SCENARIOS, proxy_quote, run_strategy
-from vault.verify_hourly_bars import AVAILABILITY_DELAY, HOUR
+from vault.run_baselines import PRICE_TICK_SCALE, SCENARIOS, WINDOWS, proxy_quote, run_strategy
+from vault.verify_hourly_bars import AVAILABILITY_DELAY, COLUMNS, HOUR, audit, read_export
 
 
 START = datetime(2026, 7, 15, tzinfo=UTC)
@@ -16,6 +21,52 @@ def bars(prices):
         rows.append((start, end, end + AVAILABILITY_DELAY,
                      0, 0, 0, None, None, None if price is None else Decimal(price)))
     return rows
+
+
+def write_synthetic_export(path, start, end):
+    with path.open("w", encoding="utf-8", newline="") as target:
+        writer = csv.writer(target, lineterminator="\n")
+        writer.writerow(COLUMNS)
+        for index in range((end - start) // HOUR):
+            bar_start = start + index * HOUR
+            bar_end = bar_start + HOUR
+            available = bar_end + AVAILABILITY_DELAY
+            price = 100 if index < 3 else 102 if index < 7 else 98
+            writer.writerow(
+                (
+                    bar_start.isoformat(),
+                    bar_end.isoformat(),
+                    available.isoformat(),
+                    1,
+                    1,
+                    0,
+                    1_000_000_000,
+                    price * 1_000_000,
+                    f"{price:.8f}",
+                )
+            )
+
+
+def run_baseline_cli(export, *args):
+    repo_root = Path(__file__).resolve().parents[1]
+    return subprocess.run(
+        [sys.executable, "-m", "vault.run_baselines", str(export), *args],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def synthetic_development_export(tmp_path, filename="synthetic-hourly.csv"):
+    start_text, end_text = WINDOWS["development-1"]
+    start, end = datetime.fromisoformat(start_text).replace(tzinfo=UTC), datetime.fromisoformat(
+        end_text
+    ).replace(tzinfo=UTC)
+    export = tmp_path / filename
+    write_synthetic_export(export, start, end)
+    coverage = audit(read_export(export, start, end), start, end, for_scoring=True)
+    return export, coverage["canonical_sha256"]
 
 
 def test_proxy_quote_applies_directional_cost_in_integer_units():
@@ -69,3 +120,88 @@ def test_terminal_mark_and_loss_cap_reporting_for_passive_comparator():
     assert passive["terminal_equity_micro_usdc"] < 95_000_000
     assert cash["terminal_equity_micro_usdc"] == 100_000_000
     assert cash["fill_rate_pct"] is None and cash["actionable_intents"] == 0
+
+
+def test_baseline_cli_runs_all_strategies_and_scenarios_on_synthetic_export(tmp_path):
+    export, digest = synthetic_development_export(tmp_path)
+
+    completed = run_baseline_cli(
+        export,
+        "--window",
+        "development-1",
+        "--evidence",
+        "synthetic",
+        "--revision",
+        "test-fixture",
+        "--expected-sha256",
+        digest,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(completed.stdout)
+    assert report["evidence"] == "synthetic"
+    assert report["revision"] == "test-fixture"
+    assert report["coverage"]["passed"]
+    assert report["coverage"]["canonical_sha256"] == digest
+    assert set(report["results"]) == set(SCENARIOS)
+    for scenario_results in report["results"].values():
+        assert set(scenario_results) == {"cash", "buy_and_hold", "momentum"}
+        assert scenario_results["buy_and_hold"]["fills"] == 1
+        assert scenario_results["momentum"]["completed_round_trips"] == 1
+
+
+def test_baseline_cli_rejects_missing_historical_hash_without_results(tmp_path):
+    export, _ = synthetic_development_export(tmp_path)
+
+    completed = run_baseline_cli(
+        export,
+        "--window",
+        "development-1",
+        "--evidence",
+        "historical",
+        "--revision",
+        "test-fixture",
+    )
+
+    assert completed.returncode == 2
+    assert completed.stdout == ""
+    assert "historical evaluation requires --expected-sha256" in completed.stderr
+
+
+def test_baseline_cli_rejects_mismatched_hash_without_results(tmp_path):
+    export, _ = synthetic_development_export(tmp_path)
+
+    completed = run_baseline_cli(
+        export,
+        "--window",
+        "development-1",
+        "--evidence",
+        "historical",
+        "--revision",
+        "test-fixture",
+        "--expected-sha256",
+        "0" * 64,
+    )
+
+    assert completed.returncode == 1
+    assert completed.stdout == ""
+    assert "canonical dataset SHA-256 does not match" in completed.stderr
+
+
+def test_baseline_cli_rejects_invalid_export_without_results(tmp_path):
+    export = tmp_path / "invalid.csv"
+    export.write_text("not,the,expected,header\n", encoding="utf-8")
+
+    completed = run_baseline_cli(
+        export,
+        "--window",
+        "development-1",
+        "--evidence",
+        "synthetic",
+        "--revision",
+        "test-fixture",
+    )
+
+    assert completed.returncode == 1
+    assert completed.stdout == ""
+    assert "CSV header does not match" in completed.stderr
